@@ -1,0 +1,18 @@
+# The home runner on a Linux machine kept for CI (README.md, "On a
+# Linux machine"). provision.sh installs it there; WSL uses Windows' tasks.
+# Stopping it ends serve with SIGTERM, which hands every repository back
+# to GitHub (unless another machine's runners serve it) and stops the runners.
+[Unit]
+Description=Home CI runners
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/home-runner/home_runner.py serve
+Restart=on-failure
+RestartSec=30
+# The runners get 30 seconds to stop each, after the variables are set back.
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

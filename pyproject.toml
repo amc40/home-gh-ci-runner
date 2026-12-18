@@ -1,0 +1,88 @@
+[project]
+name = "home-gh-ci-runner"
+version = "0.1.0"
+description = "Run private repositories' GitHub Actions CI on a home machine while it is on."
+requires-python = ">=3.13"
+license = "MIT"
+# home_runner.py is stdlib only: these are for checking it.
+dependencies = []
+
+[dependency-groups]
+dev = ["mypy>=1.18", "pytest>=8.4", "pytest-cov>=7.0", "ruff>=0.14"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812", # conflicts with the formatter
+    "CPY001", # no per-file copyright headers
+    "D203",   # incompatible with D211
+    "D213",   # incompatible with D212
+    "ISC001", # conflicts with the formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The commands print what they did.
+"home_runner.py" = ["T201"]
+"tests/**/*.py" = [
+    "ANN401",  # test doubles forward **kwargs: Any
+    "D103",    # a test's name is its documentation
+    "INP001",  # tests are collected by path
+    "PLR2004", # magic values are fine in assertions
+    "S101",    # asserts are the point of a test
+    "S105",    # the credentials in tests are fakes
+    "S106",
+    "SLF001",  # tests reach into private helpers on purpose
+]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["home_runner"]
+required-imports = ["from __future__ import annotations"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.mypy]
+python_version = "3.13"
+files = ["home_runner.py", "tests"]
+explicit_package_bases = true
+strict = true
+warn_unreachable = true
+enable_error_code = [
+    "explicit-override",
+    "ignore-without-code",
+    "possibly-undefined",
+    "redundant-expr",
+    "truthy-bool",
+    "unused-awaitable",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib", "-ra"]
+filterwarnings = ["error"]
+xfail_strict = true
+
+[tool.coverage.run]
+source = ["home_runner"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "^\\s*\\.\\.\\.$"]

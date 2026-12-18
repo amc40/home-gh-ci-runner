@@ -55,6 +55,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -2350,6 +2351,39 @@ def _owner(config: Config, given: str | None) -> str:
     return given
 
 
+NEW_TOKEN_PAGE = "https://github.com/settings/personal-access-tokens/new"  # noqa: S105 - a page, not a secret
+# Days a token lasts: a setup token is used once, then dropped.
+TOKEN_DAYS = {"running": 366, "setup": 1}
+
+
+def token_url(config: Config, owner: str, which: str) -> str:
+    """GitHub's new-token form, filled in for an owner's running or setup token.
+
+    GitHub fills in the name, description, owner, expiry and permissions from
+    the URL; which repositories the token reaches cannot be filled in, so the
+    description names them, to tick by hand.
+    """
+    org = owner == config.org
+    registering = "write" if which == "setup" else "read"
+    permissions = (
+        {"organization_self_hosted_runners": registering}
+        if org
+        else {"administration": registering}
+    )
+    permissions["actions_variables"] = "write"
+    if which == "running" and not org:
+        permissions["actions"] = "read"
+    repos = ", ".join(repo for repo in config.repos if owner_of(repo) == owner)
+    fields = {
+        "name": f"home runner {which} {config.machine}"[:40],
+        "description": f"home-gh-ci-runner. Repository access: only {repos}"[:1024],
+        "target_name": owner,
+        "expires_in": str(TOKEN_DAYS[which]),
+        **permissions,
+    }
+    return f"{NEW_TOKEN_PAGE}?{urllib.parse.urlencode(fields)}"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Dispatch a command; see the module docstring and README.md."""
     args = list(sys.argv[1:] if argv is None else argv)
@@ -2373,8 +2407,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument("owner", nargs="?", help="needed with more than one")
+    command = commands.add_parser(
+        "token-url", help="GitHub's new-token form, filled in for an owner's token"
+    )
+    command.add_argument("owner")
+    command.add_argument("which", choices=("running", "setup"))
     _resize_parser(commands)
     parsed = parser.parse_args(args)
+    if parsed.command == "token-url":
+        config = Config.load(ETC / "config.json")
+        print(token_url(config, _owner(config, parsed.owner), parsed.which))
+        return 0
     if parsed.command == "resize":
         return _resize(parser, parsed)
     if parsed.command in {"setup", "remove", "set-token", "owners", "names"}:

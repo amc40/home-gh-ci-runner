@@ -198,7 +198,19 @@ hour, or run this again with -NewToken to have it checked now.
     } else {
         Write-Host 'It is saved on this PC.'
     }
-    Write-Host "Create one at https://github.com/settings/personal-access-tokens/new"
+    # GitHub's form, filled in from the URL: all but which repositories the
+    # token reaches, which GitHub cannot take from a URL.
+    $url = & $wsl -d $Distro -u root --exec /usr/bin/python3 -I $tool token-url $Owner $Kind.ToLower()
+    if ($LASTEXITCODE -ne 0 -or -not $url) {
+        $url = 'https://github.com/settings/personal-access-tokens/new'
+    }
+    Write-Host @"
+Opening GitHub's form for it, filled in except Repository access: choose
+'Only select repositories' and tick $repoList.
+Then Generate token, and copy it. If no browser opens, go to:
+  $url
+"@
+    try { Start-Process $url } catch { Write-Verbose "No browser: $_" }
 }
 
 function Invoke-WithSetupToken {

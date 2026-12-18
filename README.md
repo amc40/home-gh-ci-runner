@@ -105,8 +105,12 @@ You need:
 
 - Windows 10 22H2 or 11, with WSL up to date (`wsl --update`).
 - A checkout of this repository on Windows.
-- Fine-grained personal access tokens, created at
-  https://github.com/settings/personal-access-tokens/new. A fine-grained
+- Fine-grained personal access tokens. When the installer needs one, it
+  opens GitHub's form already filled in: name, owner, expiry (a year for a
+  running token, a day for a setup token) and permissions. GitHub cannot take
+  the repositories from a URL, so choose *Only select repositories* and tick
+  the ones it lists. `home_runner.py token-url <owner> running|setup`
+  prints the same link. A fine-grained
   token has one resource owner, so each owner (your account, and the
   organisation if you use one) has tokens of its own, each with access to
   only that owner's repositories here. For your account's repositories:

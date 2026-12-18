@@ -15,6 +15,7 @@ import sys
 import tarfile
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import replace
 from email.message import Message
@@ -3142,3 +3143,50 @@ def test_serve_stops_each_runner_with_its_slot() -> None:
         stop=lambda slot, _process: stopped.append(slot),
     )
     assert stopped == [Slot(POC, 1), Slot(PI, 1)]
+
+
+def form(url: str) -> dict[str, str]:
+    base, _, query = url.partition("?")
+    assert base == "https://github.com/settings/personal-access-tokens/new"
+    return dict(urllib.parse.parse_qsl(query))
+
+
+def test_token_url_fills_in_a_personal_accounts_tokens() -> None:
+    running = form(home_runner.token_url(HYBRID, "octo", "running"))
+    assert running == {
+        "name": "home runner running desk",
+        "description": f"home-gh-ci-runner. Repository access: only {POC}, {PI}",
+        "target_name": "octo",
+        "expires_in": "366",
+        "administration": "read",
+        "actions_variables": "write",
+        "actions": "read",
+    }
+    setup = form(home_runner.token_url(HYBRID, "octo", "setup"))
+    assert setup["expires_in"] == "1"
+    assert setup["administration"] == "write"
+    assert "actions" not in setup
+
+
+def test_token_url_fills_in_an_organizations_tokens() -> None:
+    running = form(home_runner.token_url(HYBRID, ORG, "running"))
+    assert running["target_name"] == ORG
+    assert running["organization_self_hosted_runners"] == "read"
+    assert running["actions_variables"] == "write"
+    assert "administration" not in running
+    assert "actions" not in running
+    assert running["description"].endswith(f"only {ORG}/a, {ORG}/b")
+    setup = form(home_runner.token_url(HYBRID, ORG, "setup"))
+    assert setup["organization_self_hosted_runners"] == "write"
+
+
+def test_token_url_keeps_the_name_within_githubs_limit() -> None:
+    long = replace(HYBRID, machine="a-very-long-machine-name-indeed-1234")
+    assert len(form(home_runner.token_url(long, "octo", "running"))["name"]) == 40
+
+
+@pytest.mark.usefixtures("etc")
+def test_main_prints_the_token_url(capsys: pytest.CaptureFixture[str]) -> None:
+    assert home_runner.main(["token-url", "octo", "setup"]) == 0
+    out = capsys.readouterr().out.strip()
+    assert form(out)["target_name"] == "octo"

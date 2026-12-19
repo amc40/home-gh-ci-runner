@@ -596,6 +596,12 @@ def test_in_container_mounts_only_the_runner_on_the_firewalled_network() -> None
     # Nothing that would widen what the container may do.
     assert not {"--privileged", "--cap-add", "--userns"} & set(command)
     assert command.count("--volume") == 1
+    # A hard memory limit with no swap past it; CPU by weight, not capped.
+    memory = command[command.index("--memory") + 1]
+    assert memory == "3072m"
+    assert command[command.index("--memory-swap") + 1] == memory
+    assert command[command.index("--cpu-shares") + 1] == "1024"
+    assert "--cpus" not in command
 
 
 def recorder(seen: list[Any]) -> Callable[[Sequence[str]], bool]:
@@ -894,7 +900,7 @@ def test_serve_routes_an_organizations_repos_by_its_pool_and_leaves_others() -> 
     assert mine_sets == ["home-pc", "ubuntu-latest"]
     assert said[0] == (
         "desk: one runner up for each of 2 scope(s), up to 8 at once, each up to "
-        "2 CPUs and 3072 MiB"
+        "3072 MiB, counted as 2 CPUs"
     )
     assert (
         f"{ORG}/a: CI_RUNNER stays home-pc: other machines' runners are online" in said
@@ -1098,7 +1104,7 @@ def test_one_runner_per_repo_runs_all_the_time() -> None:
     assert harness.said == [
         (
             "desk: one runner up for each of 2 scope(s), up to 4 at once, each up "
-            "to 2 CPUs and 3072 MiB"
+            "to 3072 MiB, counted as 2 CPUs"
         )
     ]
     assert harness.running() == {Slot(POC, 1): "warm", Slot(PI, 1): "warm"}
@@ -2260,7 +2266,7 @@ def test_status() -> None:
         (
             "desk (x64): 2 of 6 runner(s) registered; one per scope runs all the "
             "time, more as jobs queue, up to 2 at once (the budget: 8192 MiB; the "
-            "machine has room for 1000), each up to 2 CPUs and 3072 MiB"
+            "machine has room for 1000), each up to 3072 MiB, counted as 2 CPUs"
         ),
         (
             f"{ORG}/a: CI_RUNNER=x, runners online ({ORG}'s pool); here 2 online, "

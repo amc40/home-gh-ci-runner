@@ -100,6 +100,7 @@ LABEL = "home-pc"
 # for the OS and dockerd. A job takes at most this; it is not set aside.
 JOB_CPUS = 2.0
 JOB_MEMORY_MIB = 3 * 1024
+CPU_SHARES = 1024  # docker's default weight: every runner the same
 RESERVE_MIB = 2 * 1024
 MIN_JOB_MEMORY_MIB = 1024
 # The runner's own name for each machine architecture this supports.
@@ -828,8 +829,14 @@ def in_container(
 
     The container sees only the runner's own directory. It is on the
     firewalled network, gets no capability beyond Docker's defaults, and its
-    root is an unprivileged user outside it (userns-remap, provision.sh). It
-    may use at most a job's share of memory and CPU.
+    root is an unprivileged user outside it (userns-remap, provision.sh).
+
+    Memory is a hard limit, a job's share, with no swap past it: a job that
+    outgrows it fails at once rather than swapping until it times out. CPU
+    is not: each container has the same weight, so a job alone may use the
+    whole machine and busy ones split it evenly. A hard CPU cap would not
+    change what a job sees (nproc, os.cpu_count), so tools that start one
+    worker per CPU would start more than the cap could run.
     """
     return [
         DOCKER,
@@ -842,8 +849,10 @@ def in_container(
         NETWORK,
         "--memory",
         f"{config.memory_mib}m",
-        "--cpus",
-        f"{config.cpus:g}",
+        "--memory-swap",
+        f"{config.memory_mib}m",
+        "--cpu-shares",
+        str(CPU_SHARES),
         "--volume",
         f"{directory}:{IN_CONTAINER}",
         "--workdir",
@@ -1399,7 +1408,7 @@ class Scheduler:
         self.say(
             f"{config.machine}: one runner up for each of {len(self._allowed())} "
             f"scope(s), up to {self.limit} at once, each up to "
-            f"{config.cpus:g} CPUs and {config.memory_mib} MiB"
+            f"{config.memory_mib} MiB, counted as {config.cpus:g} CPUs"
         )
         self._keep_warm()
 
@@ -1903,8 +1912,8 @@ def status(
         f"{len(slots(config))} runner(s) registered; one per scope runs all the "
         f"time, more as jobs queue, up to {budget.room(config)} at once (the "
         f"budget: {budget.describe()}; the machine has room for "
-        f"{config.capacity}), each up to {config.cpus:g} CPUs and "
-        f"{config.memory_mib} MiB"
+        f"{config.capacity}), each up to {config.memory_mib} MiB, counted as "
+        f"{config.cpus:g} CPUs"
     )
     for repo in config.repos:
         scope = serving_scope(config, repo)

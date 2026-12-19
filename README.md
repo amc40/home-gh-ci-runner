@@ -191,15 +191,21 @@ owner's setup token.
 
 `serve` sizes itself from the machine each time it starts: from the CPUs it
 may use and its memory (`/proc/meminfo`; in WSL, that is WSL's share of the
-PC, not the whole PC). Each job's container may use at most:
+PC, not the whole PC). Each job is counted as:
 
 - **2 CPUs** (`-Cpus`), and
-- **3 GB of memory** (`-Memory`, as `4g` or `512m`). A job that needs more
-  is killed when it goes over: give the machine a bigger share for all.
+- **3 GB of memory** (`-Memory`, as `4g` or `512m`).
 
 It keeps 2 GB back for the OS and Docker, and runs as many runners at once
 as fit both: `min(CPUs ÷ 2, (memory − 2 GB) ÷ 3 GB)`, at least one. These are
 limits, not reservations: an idle runner uses little.
+
+Memory is a hard limit on each job's container, with no swap past it: a job
+that needs more fails as soon as it goes over, rather than swapping until it
+times out. CPU is shared by weight instead: a job alone may use the whole
+machine, and busy jobs split it evenly. A job still sees every CPU (`nproc`),
+as a hard CPU cap would not change that either, so a tool that starts a
+worker per CPU should also go by the memory it has (`/sys/fs/cgroup/memory.max`).
 
 That is the most that can run at once: the ceiling, which decides how many
 runners are registered. How many do run is a budget below it that you can
@@ -563,8 +569,9 @@ network while Docker Desktop is running, quit Docker Desktop.
 The image is built on Docker's default bridge, which the table doesn't
 cover; only the `Dockerfile`'s own steps run there, never a job.
 
-**Each container may use only a job's share** of memory and CPU (`docker run
---memory --cpus`), so one heavy job cannot starve the others or the PC.
+**Each container may use only a job's share of memory** (`docker run
+--memory --memory-swap`), and an equal weight of CPU (`--cpu-shares`), so
+one heavy job cannot starve the others or take the PC's memory.
 
 **The running tokens stay out of jobs' reach.** In the distro they are in
 `/etc/home-runner/tokens/`, one per owner, readable by root only (a token
